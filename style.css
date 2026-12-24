@@ -319,10 +319,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-it
   min-width: 44px;
   padding: 0;
   border: 2px solid var(--accent);
-  border-radius: 42%;
-  box-shadow: 0 3px 0 var(--accent);
+  aspect-ratio: 1;
+  align-self: center;
+  border-radius: 50%;
+  overflow: hidden;
 }
-.helper:enabled:active { box-shadow: 0 1px 0 var(--accent) }
+.helper:enabled:active { transform: scale(.96) }
 #mascot { width: 100%; pointer-events: none }
 #leftLabel { align-self: end; font-weight: 700 }
 .big {

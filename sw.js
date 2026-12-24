@@ -1,5 +1,5 @@
 // 程式：先連網、離線才用快取。辨識引擎檔案大且不常變：先用快取。模型由 js/ocr.js 自行快取。
-const APP = 'kakeibo-app-v7', OCR = 'kakeibo-ocr-v1';
+const APP = 'kakeibo-app-v9', OCR = 'kakeibo-ocr-v1';
 const SHELL = ['./', 'style.css', 'js/app.js', 'js/i18n.js', 'js/money.js', 'js/helper.js', 'js/store.js', 'js/ocr.js', 'js/parse.js', 'manifest.webmanifest', 'icon-48.png', ...['ask', 'happy', 'think', 'worry', 'over', 'ready'].map(n => `art/${n}.webp`)];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('kakeibo-') && k !== APP && k !== OCR).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

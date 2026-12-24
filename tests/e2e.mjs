@@ -1,4 +1,4 @@
-// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data|lang|helper>
+// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data|lang|helper|anim>
 import { chromium } from 'playwright-core'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 const [base, which] = process.argv.slice(2), R = 'tests/receipts/', shot = n => `docs/shots/${which}_${n}.png`;
 const args = []; if (which === 'camera') { fs.copyFileSync(R + 'dev/d1_jp_konbini.jpg', 'tests/out/cam.mjpeg'); args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + process.cwd().replace(/\\/g, '/') + '/tests/out/cam.mjpeg'); }
@@ -60,6 +60,14 @@ const flow = {
     await q('buy'); await p.fill('#helpAmt', '30000'); await p.press('#helpAmt', 'Enter'); assert.match(await t('helpText'), /還剩 ¥35,000。.*¥9,285 變成 ¥5,000/); await p.waitForTimeout(300); await p.screenshot({ path: shot('1_買得起嗎') }); await p.fill('#helpAmt', '70000'); await p.click('#helpCalc'); assert.match(await t('helpText'), /超支 ¥5,000/); await p.fill('#helpAmt', 'abc'); await p.click('#helpCalc'); assert.match(await t('helpText'), /大於 0/); step('買這個還夠嗎');
     await p.setViewportSize({ width: 390, height: 844 }); for (const l of ['zh-Hans', 'ja', 'en', 'zh-Hant']) { await p.locator('#helper [data-close]').click(); await p.click('#openSettings'); await p.selectOption('#lang', l); await p.locator('#settings [data-close]').click(); await p.click('#openHelper'); await q('today'); await p.waitForTimeout(300); await p.screenshot({ path: shot(l) }); } step('四種語言');
     await p.locator('#helper [data-close]').click(); await p.click('#prev'); await p.click('#openHelper'); assert.equal(await p.locator('[data-q=buy]').count(), 0); assert.match(await q('result'), /先告訴我收入/); step('過去月份');
+  },
+  async anim() { // 動畫會換上、真的在動，減少動態時停在靜態圖
+    const src = () => p.locator('#mascot').getAttribute('src'), moving = async s => { const a = []; for (let i = 0; i < 8; i++) { a.push((await p.locator(s).screenshot()).toString('base64')); await p.waitForTimeout(180); } return new Set(a).size; };
+    const see = async face => { await p.waitForFunction(f => document.getElementById('mascot').src.endsWith(`art/${f}-anim.webp`), face); assert.ok(await moving('#mascot') > 2, face + ' 沒有動'); step(face); };
+    await see('ask'); await income('100000'); await see('happy'); assert.match(await p.locator('#entries .mascot').getAttribute('src'), /ready-anim/); assert.ok(await moving('#entries .mascot') > 2); step('ready');
+    await add('72000', 'food'); await see('think'); await add('20000', 'food'); await see('worry'); await add('25000', 'food'); await see('over');
+    await p.click('#openHelper'); await p.waitForFunction(() => /happy-anim/.test(document.getElementById('helpFace').src)); await p.locator('#helper [data-close]').click();
+    await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForFunction(() => document.getElementById('mascot').getAttribute('src') === 'art/over.webp'); await p.reload(); await p.waitForTimeout(800); assert.equal(await src(), 'art/over.webp'); assert.equal(await moving('#mascot'), 1); step('減少動態效果時靜止');
   },
   async camera() {
     await income('200000'); await p.click('#shoot'); await p.waitForFunction(() => document.getElementById('video').videoWidth > 0); await p.waitForTimeout(500); await p.screenshot({ path: shot('1_相機') }); await p.click('#snap'); await ready();

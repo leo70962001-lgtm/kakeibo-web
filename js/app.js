@@ -12,6 +12,14 @@ const cur = () => state.settings.currency, money = n => M.formatMoney(n, cur());
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const dot = id => { const n = el('i', { className: 'dot' }); n.style.background = `var(--${id})`; return n; };
 const MOOD = { noincome: 'ask', ok: 'happy', pace: 'think', warn: 'think', danger: 'worry', zero: 'worry', over: 'over' }; // 角色「餘餘」的表情
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+// 先放靜態圖，動畫載好才換上；載不到或使用者要求減少動態時就停在靜態圖
+function setFace(img, face) {
+  if (img.dataset.face === face) return img;
+  img.dataset.face = face; img.src = `art/${face}.webp`; if (still.matches) return img;
+  const a = new Image(); a.onload = () => { if (img.dataset.face === face && !still.matches) img.src = a.src; }; a.src = `art/${face}-anim.webp`; return img;
+}
+still.addEventListener('change', () => { for (const img of document.querySelectorAll('.mascot[data-face]')) { const f = img.dataset.face; delete img.dataset.face; setFace(img, f); } });
 const catName = id => t('c_' + id);
 
 function commit() {
@@ -34,7 +42,7 @@ function render() {
   const pct = Math.max(0, Math.min(100, s.leftRatio * 100));
   $('meter').firstElementChild.style.width = pct + '%'; $('meter').setAttribute('aria-label', t('leftAria', { p: Math.round(pct) }));
   $('remind').textContent = M.reminder(s, cur(), t);
-  const face = MOOD[s.level]; if ($('mascot').dataset.face !== face) { $('mascot').dataset.face = face; $('mascot').src = `art/${face}.webp`; }
+  setFace($('mascot'), MOOD[s.level]);
   $('income').textContent = money(s.income); $('spent').textContent = money(s.spent);
   $('openIncome').textContent = t(s.income ? 'incomeEdit' : 'incomeAdd');
   $('projRow').hidden = s.projected === null; if (s.projected !== null) $('proj').textContent = money(s.projected);
@@ -55,7 +63,7 @@ function render() {
     out.push(el('p', { className: 'day' }, el('span', { textContent: dayLabel(date) }), el('span', { textContent: money(M.sum(day)) })));
     for (const e of day) out.push(el('button', { type: 'button', className: 'entry', onclick: () => openExpense(e) }, dot(e.category), el('span', {}, el('span', { textContent: e.store || catName(e.category) }), el('small', { textContent: [e.store && catName(e.category), e.source === 'receipt' && t('fromReceipt'), e.note].filter(Boolean).join('　') })), el('b', { textContent: money(e.amount) })));
   }
-  $('entries').replaceChildren(...(out.length ? out : [...(s.level === 'noincome' ? [] : [el('img', { className: 'mascot ready', src: 'art/ready.webp', alt: '', width: 384, height: 384 })]), el('p', { className: 'empty', textContent: t('listEmpty') })]));
+  $('entries').replaceChildren(...(out.length ? out : [...(s.level === 'noincome' ? [] : [setFace(el('img', { className: 'mascot ready', alt: '', width: 384, height: 384 }), 'ready')]), el('p', { className: 'empty', textContent: t('listEmpty') })]));
 }
 
 // ── 支出 ──
@@ -199,7 +207,7 @@ let incoming = null;
 const resetImport = () => { incoming = null; $('importAsk').hidden = true; $('eImport').textContent = ''; };
 // ── 小幫手 ──
 function say({ text, face, act }) {
-  $('helpText').textContent = text; $('helpFace').src = `art/${face}.webp`; $('helpAct').hidden = !act;
+  $('helpText').textContent = text; setFace($('helpFace'), face); $('helpAct').hidden = !act;
   if (act) { $('helpAct').textContent = t(act === 'income' ? 'incomeAdd' : 'shoot'); $('helpAct').onclick = () => { $('helper').close(); $(act === 'income' ? 'openIncome' : 'shoot').click(); }; }
 }
 const ask = (id, amount) => say(answer(id, { state, ym, today: today(), t, amount }));
