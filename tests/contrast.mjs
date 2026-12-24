@@ -4,7 +4,7 @@ const b = await chromium.launch({ channel: 'chrome' }), base = process.argv[2], 
 const state = spent => ({ v: 1, settings: { currency: 'JPY', warnPct: 30 }, income: { '2026-12': [{ id: 'a', name: '薪資', amount: 100000 }] }, expenses: [{ id: '1', date: '2026-12-03', amount: spent, store: 'テスト', category: 'food', note: 'x', source: 'receipt', at: 1 }, { id: '2', date: '2026-12-04', amount: 500, store: '', category: 'transport', note: '', source: 'manual', at: 2 }] });
 await Promise.all(['light', 'dark'].flatMap(c => [320, 390, 768, 1280].map(async w => {
   const p = await (await b.newContext({ viewport: { width: w, height: 800 }, colorScheme: c, reducedMotion: 'reduce' })).newPage(); await p.clock.setFixedTime(new Date('2026-12-25T10:00:00')); await p.goto(base);
-  for (const [lv, spent] of [['ok', 20000], ['warn', 75000], ['danger', 93000], ['over', 120000]]) for (const dlg of [null, 'openSettings', 'openIncome', 'manual', 'openHelper']) {
+  for (const [lv, spent] of [['ok', 20000], ['warn', 75000], ['danger', 93000], ['over', 120000]]) for (const dlg of [null, 'openSettings', 'openIncome', 'manual', 'openHelper', 'installGo']) {
     await p.evaluate(s => { localStorage.setItem('kakeibo.v1', JSON.stringify(s.d)); localStorage.setItem('kakeibo.lang', s.l); localStorage.setItem('kakeibo.theme', s.t); }, { d: state(spent), l: lang, t: theme }); await p.reload(); if (dlg) await p.click('#' + dlg);
     const bad = await p.evaluate(() => {
       const rgb = s => { const m = s.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; return /srgb/.test(s) ? [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1] : [m[0], m[1], m[2], m[3] ?? 1]; };

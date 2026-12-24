@@ -18,6 +18,7 @@
 | `js/store.js` | localStorage 與備份檢查 |
 | `js/app.js` | 畫面操作 |
 | `js/i18n.js` | 四種語言的介面文字，新增文字要四語都填 |
+| `js/install.js` | 安裝成 App：平台判斷與安裝事件。安裝條件用 `node tests/installable.mjs <url>` 查 |
 | `js/helper.js` | 小幫手「餘餘」的問答計算 |
 | `art/` | 角色六種表情（Gemini 生成），介面顏色定義在 `style.css` 的 `html[data-theme]` |
 | `sw.js` | 離線快取。改了 `vendor/ocr` 要換快取版號 |

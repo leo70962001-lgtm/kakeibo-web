@@ -1,1 +1,35 @@
-{"name":"餘款帳本","short_name":"餘款帳本","lang":"zh-Hant","start_url":"./","scope":"./","display":"standalone","background_color":"#F8F5EC","theme_color":"#F8F5EC","icons":[{"src":"icon-180.png","sizes":"180x180","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}
+{
+ "name": "餘款帳本",
+ "short_name": "餘款帳本",
+ "lang": "zh-Hant",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#F8F5EC",
+ "theme_color": "#F8F5EC",
+ "icons": [
+  {
+   "src": "icon-180.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "id": "/kakeibo-web/",
+ "description": "輸入收入、拍小票記支出，隨時知道這個月還剩多少",
+ "categories": [
+  "finance",
+  "lifestyle"
+ ]
+}

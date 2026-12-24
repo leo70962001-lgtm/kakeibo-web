@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#14241F" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-48.png" type="image/png">
+<meta name="apple-mobile-web-app-title" content="餘款帳本">
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('kakeibo.theme') || 'mint'; } catch { document.documentElement.dataset.theme = 'mint'; }</script>
 <link rel="stylesheet" href="style.css">
@@ -36,6 +37,10 @@
       <div><dt data-t="spent"></dt><dd id="spent"></dd></div>
       <div id="projRow"><dt data-t="projected"></dt><dd id="proj"></dd></div>
     </dl>
+  </section>
+  <section id="installCard" class="install" aria-labelledby="inTitle" hidden>
+    <h2 id="inTitle" data-t="inTitle"></h2><p data-t="inText"></p>
+    <div><button type="button" id="installGo" class="primary"></button><button type="button" id="installLater" class="link" data-t="inLater"></button></div>
   </section>
   <section class="share" aria-labelledby="shareTitle">
     <h2 id="shareTitle" data-t="shareTitle"></h2>
@@ -95,6 +100,11 @@
     <fieldset><legend data-t="theme"></legend><div id="themes" class="themes"></div></fieldset>
     <label><span data-t="currency"></span><select id="cur"></select></label><p class="hint" id="eCur"></p>
     <label><span data-t="warnWhen"></span><select id="warnPct"></select></label>
+    <h3 data-t="inSection"></h3>
+    <p id="inState" class="hint" role="status"></p>
+    <p><button type="button" id="installSet" class="wide"></button></p>
+    <p id="offState" class="hint" role="status"></p>
+    <p><button type="button" id="offGet" class="wide" data-t="offBtn"></button></p>
     <h3 data-t="backup"></h3>
     <p class="hint" data-t="backupNote"></p>
     <p><button type="button" id="export" data-t="export"></button> <button type="button" id="import" data-t="import"></button></p>
@@ -102,6 +112,15 @@
     <div id="importAsk" hidden><p id="importInfo"></p><button type="button" id="importYes" class="primary" data-t="importYes"></button> <button type="button" id="importNo" data-t="importNo"></button></div>
     <p class="hint warn" id="eImport" role="alert"></p>
     <footer><span></span><button data-close type="button" data-t="close"></button></footer>
+  </form>
+</dialog>
+
+<dialog id="installDlg" aria-labelledby="stTitle">
+  <form method="dialog">
+    <h2 id="stTitle" data-t="inBtn"></h2>
+    <ol id="steps" class="steps"></ol>
+    <div id="moveBox" class="move" hidden><p data-t="inMove"></p><button type="button" id="moveExport" data-t="export"></button></div>
+    <footer><span></span><button type="button" data-close data-t="close"></button></footer>
   </form>
 </dialog>
 

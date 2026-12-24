@@ -1,4 +1,4 @@
-// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data|lang|helper|anim>
+// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data|lang|helper|anim|install>
 import { chromium } from 'playwright-core'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 const [base, which] = process.argv.slice(2), R = 'tests/receipts/', shot = n => `docs/shots/${which}_${n}.png`;
 const args = []; if (which === 'camera') { fs.copyFileSync(R + 'dev/d1_jp_konbini.jpg', 'tests/out/cam.mjpeg'); args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + process.cwd().replace(/\\/g, '/') + '/tests/out/cam.mjpeg'); }
@@ -62,12 +62,27 @@ const flow = {
     await p.locator('#helper [data-close]').click(); await p.click('#prev'); await p.click('#openHelper'); assert.equal(await p.locator('[data-q=buy]').count(), 0); assert.match(await q('result'), /先告訴我收入/); step('過去月份');
   },
   async anim() { // 動畫會換上、真的在動，減少動態時停在靜態圖
-    const src = () => p.locator('#mascot').getAttribute('src'), moving = async s => { const a = []; for (let i = 0; i < 8; i++) { a.push((await p.locator(s).screenshot()).toString('base64')); await p.waitForTimeout(180); } return new Set(a).size; };
+    const src = () => p.locator('#mascot').getAttribute('src'), moving = async s => { const a = []; for (let i = 0; i < 8; i++) { a.push((await p.locator(s).screenshot()).toString('base64')); await p.waitForTimeout(180); } return p.evaluate(async list => { // 差 8 級以上才算看得出來的變化，略過繪圖雜訊
+      const px = []; for (const x of list) { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + x)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); px.push(c.getImageData(0, 0, i.width, i.height).data); }
+      const kinds = []; for (const d of px) if (!kinds.some(k => k.length === d.length && k.every((v, i) => Math.abs(v - d[i]) < 8))) kinds.push(d); return kinds.length; }, a); };
     const see = async face => { await p.waitForFunction(f => document.getElementById('mascot').src.endsWith(`art/${f}-anim.webp`), face); assert.ok(await moving('#mascot') > 2, face + ' 沒有動'); step(face); };
     await see('ask'); await income('100000'); await see('happy'); assert.match(await p.locator('#entries .mascot').getAttribute('src'), /ready-anim/); assert.ok(await moving('#entries .mascot') > 2); step('ready');
     await add('72000', 'food'); await see('think'); await add('20000', 'food'); await see('worry'); await add('25000', 'food'); await see('over');
     await p.click('#openHelper'); await p.waitForFunction(() => /happy-anim/.test(document.getElementById('helpFace').src)); await p.locator('#helper [data-close]').click();
     await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForFunction(() => document.getElementById('mascot').getAttribute('src') === 'art/over.webp'); await p.reload(); await p.waitForTimeout(800); assert.equal(await src(), 'art/over.webp'); assert.equal(await moving('#mascot'), 1); step('減少動態效果時靜止');
+  },
+  async install() {
+    const card = () => p.locator('#installCard').isVisible(), fire = outcome => p.evaluate(o => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.asked = (window.asked || 0) + 1; }; e.userChoice = Promise.resolve({ outcome: o }); window.dispatchEvent(e); return e.defaultPrevented; }, outcome);
+    const app = await (await ctx.newCDPSession(p)).send('Page.getAppManifest'); assert.deepEqual(app.errors, []);
+    assert.equal(await card(), true); await p.click('#installGo'); assert.equal(await p.locator('#steps li').count(), 3); assert.match(await t('steps'), /Chrome 或 Edge/); assert.equal(await p.locator('#moveBox').isVisible(), false); await p.waitForTimeout(300); await p.screenshot({ path: shot('1_電腦步驟') }); await p.locator('#installDlg [data-close]').click(); step('沒有安裝事件時顯示步驟');
+    assert.equal(await fire('dismissed'), true); assert.equal(await t('installGo'), '安裝 App'); await p.click('#installGo'); assert.equal(await p.evaluate(() => window.asked), 1); await p.waitForFunction(() => document.getElementById('installGo').textContent === '看安裝步驟'); assert.equal(await card(), true); step('可以一鍵安裝，取消後不壞');
+    await fire('accepted'); await p.click('#installGo'); await p.evaluate(() => window.dispatchEvent(new Event('appinstalled'))); assert.equal(await card(), false); assert.match(await p.locator('#toast').innerText(), /已經安裝/); step('裝好後卡片消失');
+    await p.reload(); await p.click('#installLater'); assert.equal(await card(), false); await p.reload(); assert.equal(await card(), false); await p.click('#openSettings'); assert.equal(await p.locator('#installSet').isVisible(), true); step('先不用會記住，設定裡仍可安裝');
+    assert.match(await t('offState'), /68 MB/); await p.click('#offGet'); await p.waitForFunction(() => /已準備好/.test(document.getElementById('offState').textContent), null, { timeout: 60000 }); assert.equal(await p.locator('#offGet').isVisible(), false); await p.locator('#settings [data-close]').click(); step('下載離線辨識');
+    await ctx.setOffline(true); await p.reload(); await p.setInputFiles('#albumFile', { name: 'd.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(R + 'holdout/h1_jp_drug.jpg') }); await ready(); assert.equal(await p.inputValue('#fAmount'), '1978'); await ctx.setOffline(false); step('關網路後打開並讀小票');
+    const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'zh-TW', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1' }), q = await c.newPage(); await q.goto(base); await q.waitForTimeout(500); await q.screenshot({ path: shot('2_手機首頁') });
+    await q.click('#installGo'); assert.match(await q.locator('#steps').innerText(), /加入主畫面/); assert.equal(await q.locator('#moveBox').isVisible(), false); await q.locator('#installDlg [data-close]').click();
+    await q.click('#openIncome'); await q.locator('.iAmt').first().fill('250000'); await q.click('#saveInc'); await q.click('#installGo'); assert.equal(await q.locator('#moveBox').isVisible(), true); const [d] = await Promise.all([q.waitForEvent('download'), q.click('#moveExport')]); assert.match(d.suggestedFilename(), /kakeibo_/); await q.waitForTimeout(300); await q.screenshot({ path: shot('3_iPhone步驟') }); await q.locator('#installDlg [data-close]').click(); await q.click('#openSettings'); await q.locator('#offGet').scrollIntoViewIfNeeded(); await q.screenshot({ path: shot('4_設定') }); await c.close(); step('iPhone 步驟與搬移提醒');
   },
   async camera() {
     await income('200000'); await p.click('#shoot'); await p.waitForFunction(() => document.getElementById('video').videoWidth > 0); await p.waitForTimeout(500); await p.screenshot({ path: shot('1_相機') }); await p.click('#snap'); await ready();

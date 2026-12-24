@@ -1,7 +1,8 @@
 import * as M from './money.js';
 import { topics, answer } from './helper.js';
 import * as Store from './store.js';
-import { toCanvas, recognize } from './ocr.js';
+import { toCanvas, recognize, prepare, offlineReady } from './ocr.js';
+import { standalone, platform, watchInstall, canPrompt, promptInstall } from './install.js';
 import { t, LANGS, initLang, setLang, current, applyStatic, currencyName, monthLabel, dayLabel } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -188,7 +189,7 @@ function relabel() { // 語言改變時重填所有固定文字與選單
   applyStatic(); for (const c of M.CATEGORIES) $('cat_' + c.id).textContent = catName(c.id); for (const id of THEMES) $('theme_' + id).textContent = t('t_' + id);
   $('cur').replaceChildren(...Object.entries(M.CURRENCIES).map(([value, c]) => el('option', { value, textContent: `${currencyName(value)} ${c.symbol}` }))); $('cur').value = cur();
   $('warnPct').replaceChildren(...[10, 20, 30, 40, 50].map(value => el('option', { value, textContent: t('warnOpt', { p: value }) }))); $('warnPct').value = state.settings.warnPct;
-  $('lang').value = current().id; curHint(); render();
+  $('lang').value = current().id; curHint(); render(); showInstall(); showOffline();
 }
 // 顏色主題：值定義在 style.css 的 html[data-theme]，和語言一樣只記在這台裝置
 const THEMES = ['mint', 'peach', 'sky', 'lavender', 'lemon'], root = document.documentElement;
@@ -205,6 +206,33 @@ const curHint = () => { $('eCur').textContent = state.expenses.length ? t('curNo
 $('lang').onchange = e => { setLang(e.target.value); resetImport(); relabel(); };
 let incoming = null;
 const resetImport = () => { incoming = null; $('importAsk').hidden = true; $('eImport').textContent = ''; };
+// ── 安裝與離線 ──
+const LATER = 'kakeibo.installLater';
+let installed = false;
+function showInstall() {
+  let later = false; try { later = !!localStorage.getItem(LATER); } catch { /* 無痕模式 */ }
+  const done = standalone() || installed, label = t(canPrompt() ? 'inBtn' : 'inHow');
+  $('installCard').hidden = done || later; $('installSet').parentElement.hidden = done;
+  $('installGo').textContent = label; $('installSet').textContent = label;
+  $('inState').textContent = t(standalone() ? 'inIsApp' : installed ? 'inDone' : 'inText');
+}
+async function install() {
+  if (canPrompt()) { if (!await promptInstall()) showInstall(); return; }
+  const os = platform(); $('steps').replaceChildren(...t('st_' + os).split('|').map(textContent => el('li', { textContent })));
+  $('moveBox').hidden = !(os === 'ios' && (state.expenses.length || Object.keys(state.income).length));
+  $('settings').close(); $('installDlg').showModal();
+}
+$('installGo').onclick = $('installSet').onclick = install;
+$('installLater').onclick = () => { try { localStorage.setItem(LATER, '1'); } catch { /* 同上 */ } showInstall(); };
+$('moveExport').onclick = () => $('export').click();
+watchInstall(done => { if (done) { installed = true; toast(t('inDone')); } showInstall(); });
+async function showOffline() { const ok = await offlineReady().catch(() => false); if ($('offGet').disabled) return; $('offState').textContent = t(ok ? 'offReady' : 'offNote'); $('offGet').parentElement.hidden = ok; }
+$('offGet').onclick = async () => {
+  $('offGet').disabled = true; let ok = true;
+  try { await prepare(x => { $('offState').textContent = x; }); } catch { ok = false; }
+  $('offGet').disabled = false; await showOffline(); if (!ok) $('offState').textContent = t('offFail');
+};
+
 // ── 小幫手 ──
 function say({ text, face, act }) {
   $('helpText').textContent = text; setFace($('helpFace'), face); $('helpAct').hidden = !act;
@@ -221,7 +249,7 @@ $('openHelper').onclick = () => {
 };
 $('helpForm').onsubmit = e => { e.preventDefault(); if (!$('helpBuy').hidden) ask('buy', M.parseAmount($('helpAmt').value, cur())); };
 
-$('openSettings').onclick = () => { $('cur').value = cur(); $('warnPct').value = state.settings.warnPct; curHint(); resetImport(); $('settings').showModal(); };
+$('openSettings').onclick = () => { $('cur').value = cur(); $('warnPct').value = state.settings.warnPct; curHint(); resetImport(); showInstall(); showOffline(); $('settings').showModal(); };
 $('cur').onchange = e => {
   const all = [...state.expenses, ...Object.values(state.income).flat()];
   if (!M.CURRENCIES[e.target.value].decimals && all.some(x => x.amount % 1)) { e.target.value = cur(); $('eCur').textContent = t('curBlocked'); return; }

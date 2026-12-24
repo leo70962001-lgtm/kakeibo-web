@@ -393,6 +393,52 @@ dd { margin-left: auto; font-weight: 700; text-align: right; order: 1 }
 #projRow dt { flex: 1 1 8em }
 #proj { color: var(--sub) }
 
+/* 安裝提示與搬移帳目 */
+.install {
+  padding: 14px var(--pad);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+.install h2 { display: block; margin-bottom: 4px; font-size: 1rem }
+.install h2::after { content: none }
+.install p { color: var(--sub); font-size: .9375rem }
+.install > div { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px }
+.install .primary { font-size: .9375rem }
+
+.steps { margin: 0; padding: 0; list-style: none }
+.steps li {
+  position: relative;
+  padding-inline-start: 2.5em;
+  min-height: 1.8em;
+  line-height: 1.8;
+}
+.steps li + li { margin-top: 12px; padding-top: 12px }
+.steps li::before {
+  content: counter(list-item);
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1.8em;
+  height: 1.8em;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 750;
+  background: var(--soft);
+  color: var(--accent);
+}
+.move {
+  margin-top: 18px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--yellow);
+  color: var(--amber);
+  font-size: .9375rem;
+}
+.move button { margin-top: 10px; border-color: currentColor; color: var(--amber) }
+#settings .wide { display: block; width: 100%; margin-top: 9px }
+#settings .wide:enabled { color: var(--accent) }
+#settings .wide:disabled { border-style: dashed; font-weight: 500 }
+
 /* 分類與逐日明細 */
 main h2 { display: flex; gap: 12px; align-items: center; margin-bottom: 14px }
 main h2::after { content: ""; flex: 1; border-top: 2px dotted var(--rule) }
@@ -732,6 +778,11 @@ video { max-height: 56dvh; background: #09150f }
   main { grid-template-columns: minmax(0, 43%) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 4% }
   .share { grid-area: 2 / 1 }
   .list { grid-area: 1 / 2 / 3 }
+  /* 提示出現時才增加左欄第二列，右欄仍跨越所有列。 */
+  main:has(> .install:not([hidden])) { grid-template-rows: auto auto 1fr }
+  .install { grid-area: 2 / 1 }
+  .install:not([hidden]) ~ .share { grid-row: 3 }
+  .install:not([hidden]) ~ .list { grid-row-end: -1 }
   nav button { font-size: 1rem }
 }
 @media (prefers-reduced-motion: reduce) {

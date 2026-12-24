@@ -15,6 +15,12 @@ async function fetchModel(name, onBytes) {
   }
   return URL.createObjectURL(await res.blob());
 }
+// 模型與引擎都在快取裡，才算離線可用
+export async function offlineReady() {
+  if (!globalThis.caches) return false;
+  const c = await caches.open(CACHE), need = [...MODELS.map(m => `${BASE}models/${m}.tar`), BASE + 'ocr/paddleocr.js', BASE + 'ocr/ort-wasm-simd-threaded.jsep.wasm'];
+  return (await Promise.all(need.map(u => c.match(u)))).every(Boolean);
+}
 export function prepare(onStatus = () => {}) {
   engine ??= (async () => {
     let got = 0; const urls = await Promise.all(MODELS.map(m => fetchModel(m, n => { got += n; onStatus(t('stModel', { p: Math.min(99, Math.round(got / 312115.2)) })); })));
