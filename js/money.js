@@ -1,24 +1,24 @@
 // 純計算：不碰 DOM、不碰儲存，方便測試。金額以「最小單位整數」加總，避免 0.1+0.2 的誤差。
 export const CURRENCIES = {
-  JPY: { symbol: '¥', decimals: 0, name: '日圓' },
-  TWD: { symbol: 'NT$', decimals: 0, name: '新台幣' },
-  CNY: { symbol: 'CN¥', decimals: 2, name: '人民幣' },
-  HKD: { symbol: 'HK$', decimals: 2, name: '港幣' },
-  USD: { symbol: 'US$', decimals: 2, name: '美元' },
-  EUR: { symbol: '€', decimals: 2, name: '歐元' },
+  JPY: { symbol: '¥', decimals: 0 },
+  TWD: { symbol: 'NT$', decimals: 0 },
+  CNY: { symbol: 'CN¥', decimals: 2 },
+  HKD: { symbol: 'HK$', decimals: 2 },
+  USD: { symbol: 'US$', decimals: 2 },
+  EUR: { symbol: '€', decimals: 2 },
 };
 
 // 順序固定，圖表顏色跟著分類走，不隨排名改變。
 export const CATEGORIES = [
-  { id: 'food', name: '餐飲' },
-  { id: 'transport', name: '交通' },
-  { id: 'grocery', name: '食材日用' },
-  { id: 'housing', name: '居住帳單' },
-  { id: 'shopping', name: '購物' },
-  { id: 'fun', name: '娛樂' },
-  { id: 'medical', name: '醫療' },
-  { id: 'education', name: '教育' },
-  { id: 'other', name: '其他' },
+  { id: 'food' },
+  { id: 'transport' },
+  { id: 'grocery' },
+  { id: 'housing' },
+  { id: 'shopping' },
+  { id: 'fun' },
+  { id: 'medical' },
+  { id: 'education' },
+  { id: 'other' },
 ];
 const FIXED = 'housing'; // 房租水電多半一次付清，推估月底時不當成每天都會發生
 
@@ -101,16 +101,17 @@ function levelOf(s, warnPct) {
   return 'ok';
 }
 
-export function reminder(s, currency) {
-  const m = n => formatMoney(n, currency), pct = Math.round(s.leftRatio * 100);
-  const daily = s.phase === 'past' ? '' : `，平均每天可用 ${m(s.perDay)}`;
+// t 由呼叫端傳入，讓計算模組不依賴介面語言
+export function reminder(s, currency, t) {
+  const m = n => formatMoney(n, currency), pct = Math.round(s.leftRatio * 100), p = pct < 1 ? '<1' : pct;
+  const daily = s.phase === 'past' ? '' : t('rDaily', { a: m(s.perDay) });
   switch (s.level) {
-    case 'noincome': return s.spent ? `還沒輸入收入。這個月已花 ${m(s.spent)}` : '先輸入這個月的收入，就能看到還剩多少';
-    case 'over': return `支出已是收入的 ${Math.round(s.spent / s.income * 100)}%`;
-    case 'zero': return '這個月的收入剛好用完';
-    case 'danger': return `快用完了，只剩 ${pct < 1 ? '不到 1' : pct}%${daily}`;
-    case 'warn': return `剩 ${pct}%，留意花費${daily}`;
-    case 'pace': return `照目前速度，月底可能超支 ${m(s.projected - s.income)}`;
-    default: return `還有 ${pct}%${daily}`;
+    case 'noincome': return s.spent ? t('rNoIncomeSpent', { a: m(s.spent) }) : t('rNoIncome');
+    case 'over': return t('rOver', { p: Math.round(s.spent / s.income * 100) });
+    case 'zero': return t('rZero');
+    case 'danger': return t('rDanger', { p }) + daily;
+    case 'warn': return t('rWarn', { p }) + daily;
+    case 'pace': return t('rPace', { a: m(s.projected - s.income) });
+    default: return t('rOk', { p }) + daily;
   }
 }

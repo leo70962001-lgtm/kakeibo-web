@@ -6,16 +6,16 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 
 // 讀檔與匯入共用同一套檢查；格式不對就丟錯，不默默吞掉資料
 export function validate(raw) {
-  if (!raw || raw.v !== 1 || typeof raw.income !== 'object' || !raw.income || !Array.isArray(raw.expenses)) throw new Error('不是這個記帳本的備份檔');
+  if (!raw || raw.v !== 1 || typeof raw.income !== 'object' || !raw.income || !Array.isArray(raw.expenses)) throw new Error('badBackup');
   const s = empty(), amount = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   if (Object.hasOwn(CURRENCIES, raw.settings?.currency)) s.settings.currency = raw.settings.currency;
   if (raw.settings?.warnPct >= 5 && raw.settings.warnPct <= 90) s.settings.warnPct = Math.round(raw.settings.warnPct);
   for (const [ym, list] of Object.entries(raw.income)) {
-    if (!isValidDate(ym + '-01') || !Array.isArray(list)) throw new Error('收入月份格式不正確');
-    s.income[ym] = list.map(x => { if (!amount(x?.amount)) throw new Error('收入金額不正確'); return { id: String(x.id || newId()), name: String(x.name || '收入').slice(0, 40), amount: x.amount }; });
+    if (!isValidDate(ym + '-01') || !Array.isArray(list)) throw new Error('badBackup');
+    s.income[ym] = list.map(x => { if (!amount(x?.amount)) throw new Error('badBackup'); return { id: String(x.id || newId()), name: String(x.name || '').slice(0, 40), amount: x.amount }; });
   }
   s.expenses = raw.expenses.map(e => {
-    if (!isValidDate(e?.date) || !amount(e.amount)) throw new Error('支出的日期或金額不正確');
+    if (!isValidDate(e?.date) || !amount(e.amount)) throw new Error('badBackup');
     return { id: String(e.id || newId()), date: e.date, amount: e.amount, store: String(e.store || '').slice(0, 60), category: CATEGORIES.some(c => c.id === e.category) ? e.category : 'other', note: String(e.note || '').slice(0, 200), source: e.source === 'receipt' ? 'receipt' : 'manual', at: Number(e.at) || 0 };
   });
   return s;

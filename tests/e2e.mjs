@@ -1,4 +1,4 @@
-// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data>
+// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data|lang|helper>
 import { chromium } from 'playwright-core'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 const [base, which] = process.argv.slice(2), R = 'tests/receipts/', shot = n => `docs/shots/${which}_${n}.png`;
 const args = []; if (which === 'camera') { fs.copyFileSync(R + 'dev/d1_jp_konbini.jpg', 'tests/out/cam.mjpeg'); args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + process.cwd().replace(/\\/g, '/') + '/tests/out/cam.mjpeg'); }
@@ -10,7 +10,7 @@ ctx.on('request', r => { if (!r.url().startsWith(base) && !/^(blob|data):/.test(
 await p.clock.setFixedTime(new Date('2026-12-25T10:00:00')); await p.goto(base);
 const t = id => p.locator('#' + id).innerText(), step = s => console.log('ok', which, s);
 const income = async v => { await p.click('#openIncome'); await p.locator('.iAmt').first().fill(v); await p.click('#saveInc'); };
-const ready = () => p.waitForFunction(() => /核對後入帳|找不到|沒有成功|讀不到/.test(document.getElementById('ocrStatus').textContent), null, { timeout: 60000 });
+const ready = () => p.waitForFunction(() => document.getElementById('ocrStatus').dataset.busy === 'false', null, { timeout: 60000 });
 const add = async (amt, cat, date, store = '') => { await p.click('#manual'); await p.fill('#fAmount', amt); await p.fill('#fStore', store); if (date) await p.fill('#fDate', date); await p.check(`input[value=${cat}]`, { force: true }); await p.click('#saveExp'); };
 const noScroll = async () => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, '橫向溢出');
 const flow = {
@@ -37,6 +37,29 @@ const flow = {
     await p.setInputFiles('#albumFile', R + 'dev/d4_tw_restaurant.jpg'); await ready(); assert.match(await t('eAmount'), /新台幣/); await p.locator('#expense [data-close]').click(); step('幣別不符提醒');
     await p.setInputFiles('#albumFile', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('bad') }); await p.waitForFunction(() => /打不開/.test(document.getElementById('ocrStatus').textContent)); await p.locator('#expense [data-close]').click(); step('壞檔');
     await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(600); await p.screenshot({ path: shot('3_深色') });
+  },
+  async lang() { // 切換、偵測、保存，以及每種語言都沒有殘留別種文字
+    const { TEXT, LANGS } = await import('../js/i18n.js');
+    await income('250000'); await add('6930', 'food', '2026-12-20', 'ABC'); await add('2300', 'transport'); await p.setInputFiles('#albumFile', R + 'holdout/h5_faded.jpg'); await ready(); await p.click('#saveExp');
+    for (const [i, l] of LANGS.entries()) {
+      await p.click('#openSettings'); await p.selectOption('#lang', l.id); assert.equal(await p.inputValue('#cur'), 'JPY'); await p.locator('#settings [data-close]').click(); await p.reload();
+      assert.equal(await p.evaluate(() => document.documentElement.lang), l.id); assert.equal(await p.title(), TEXT.app[i]); assert.equal(await t('leftLabel'), TEXT.left[i]); assert.match(await t('cats'), new RegExp(TEXT.c_food[i]));
+      await p.click('#manual'); await p.click('#saveExp'); assert.equal(await t('eForm'), TEXT.noAmount[i]); await p.locator('#expense [data-close]').click();
+      if (l.id === 'en') { const han = await p.evaluate(() => { const w = document.createTreeWalker(document.body, 4), o = []; while (w.nextNode()) { const n = w.currentNode; if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(n.data) && !n.parentElement.closest('#lang,.entry,datalist,pre')) o.push(n.data); } return o; }); assert.deepEqual(han, []); }
+      await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); await noScroll(); await p.screenshot({ path: shot(l.id), fullPage: true }); await p.click('#openSettings'); await p.screenshot({ path: shot(l.id + '_設定') }); await p.locator('#settings [data-close]').click(); await p.setViewportSize({ width: 1280, height: 860 }); step(l.name);
+    }
+    const seen = new Set(); await p.setViewportSize({ width: 390, height: 844 });
+    for (const th of ['peach', 'sky', 'lavender', 'lemon', 'mint']) { await p.click('#openSettings'); await p.check(`input[value=${th}]`, { force: true }); await p.waitForTimeout(300); await p.screenshot({ path: shot('色_' + th + '_設定') }); await p.locator('#settings [data-close]').click(); await p.reload(); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), th); for (const colorScheme of ['dark', 'light']) { await p.emulateMedia({ colorScheme }); await p.waitForTimeout(400); const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor); seen.add(bg); assert.equal(await p.evaluate(() => document.querySelector('meta[name=theme-color]').content), bg); await p.screenshot({ path: shot('色_' + th + '_' + colorScheme) }); } } assert.equal(seen.size, 10, '五組深淺底色都不同'); step('五種顏色，重新整理後仍在');
+    for (const [loc, id] of [['zh-CN', 'zh-Hans'], ['ja-JP', 'ja'], ['en-US', 'en'], ['zh-HK', 'zh-Hant']]) { const c = await b.newContext({ locale: loc }), q = await c.newPage(); await q.goto(base); assert.equal(await q.evaluate(() => document.documentElement.lang), id); await c.close(); } step('依瀏覽器語言偵測');
+  },
+  async helper() {
+    const q = async id => { await p.click(`[data-q=${id}]`); return t('helpText'); };
+    await p.click('#openHelper'); assert.match(await q('today'), /先告訴我收入/); await p.click('#helpAct'); await p.locator('.iAmt').first().fill('100000'); await p.click('#saveInc'); assert.equal(await t('left'), '¥100,000'); step('沒有收入時帶去輸入');
+    await add('9000', 'food', '2026-11-10'); await add('50000', 'food', '2026-11-28'); await p.click('#now'); await add('30000', 'food', '2026-12-10'); await add('5000', 'fun', '2026-12-11');
+    await p.click('#openHelper'); assert.match(await q('today'), /¥9,285 .*¥65,000.* 7 天/); assert.match(await q('top'), /餐飲花最多，共 ¥30,000，占 85\.7%（1 筆）/); assert.match(await q('compare'), /25 日.*¥35,000.*¥9,000 多 ¥26,000/); step('今天、最多、比上月');
+    await q('buy'); await p.fill('#helpAmt', '30000'); await p.press('#helpAmt', 'Enter'); assert.match(await t('helpText'), /還剩 ¥35,000。.*¥9,285 變成 ¥5,000/); await p.waitForTimeout(300); await p.screenshot({ path: shot('1_買得起嗎') }); await p.fill('#helpAmt', '70000'); await p.click('#helpCalc'); assert.match(await t('helpText'), /超支 ¥5,000/); await p.fill('#helpAmt', 'abc'); await p.click('#helpCalc'); assert.match(await t('helpText'), /大於 0/); step('買這個還夠嗎');
+    await p.setViewportSize({ width: 390, height: 844 }); for (const l of ['zh-Hans', 'ja', 'en', 'zh-Hant']) { await p.locator('#helper [data-close]').click(); await p.click('#openSettings'); await p.selectOption('#lang', l); await p.locator('#settings [data-close]').click(); await p.click('#openHelper'); await q('today'); await p.waitForTimeout(300); await p.screenshot({ path: shot(l) }); } step('四種語言');
+    await p.locator('#helper [data-close]').click(); await p.click('#prev'); await p.click('#openHelper'); assert.equal(await p.locator('[data-q=buy]').count(), 0); assert.match(await q('result'), /先告訴我收入/); step('過去月份');
   },
   async camera() {
     await income('200000'); await p.click('#shoot'); await p.waitForFunction(() => document.getElementById('video').videoWidth > 0); await p.waitForTimeout(500); await p.screenshot({ path: shot('1_相機') }); await p.click('#snap'); await ready();
