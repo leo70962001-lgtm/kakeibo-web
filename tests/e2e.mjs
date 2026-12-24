@@ -1,0 +1,59 @@
+// 真瀏覽器操作驗收：node tests/e2e.mjs <base url> <mobile|desktop|camera|data>
+import { chromium } from 'playwright-core'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+const [base, which] = process.argv.slice(2), R = 'tests/receipts/', shot = n => `docs/shots/${which}_${n}.png`;
+const args = []; if (which === 'camera') { fs.copyFileSync(R + 'dev/d1_jp_konbini.jpg', 'tests/out/cam.mjpeg'); args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + process.cwd().replace(/\\/g, '/') + '/tests/out/cam.mjpeg'); }
+const b = await chromium.launch({ channel: 'chrome', args });
+const ctx = await b.newContext(which === 'mobile' ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'zh-TW' } : { viewport: { width: 1280, height: 860 }, locale: 'zh-TW', permissions: which === 'camera' ? ['camera'] : [], acceptDownloads: true });
+const p = await ctx.newPage(), errors = [], ext = [];
+p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
+ctx.on('request', r => { if (!r.url().startsWith(base) && !/^(blob|data):/.test(r.url())) ext.push(r.url()); });
+await p.clock.setFixedTime(new Date('2026-12-25T10:00:00')); await p.goto(base);
+const t = id => p.locator('#' + id).innerText(), step = s => console.log('ok', which, s);
+const income = async v => { await p.click('#openIncome'); await p.locator('.iAmt').first().fill(v); await p.click('#saveInc'); };
+const ready = () => p.waitForFunction(() => /核對後入帳|找不到|沒有成功|讀不到/.test(document.getElementById('ocrStatus').textContent), null, { timeout: 60000 });
+const add = async (amt, cat, date, store = '') => { await p.click('#manual'); await p.fill('#fAmount', amt); await p.fill('#fStore', store); if (date) await p.fill('#fDate', date); await p.check(`input[value=${cat}]`, { force: true }); await p.click('#saveExp'); };
+const noScroll = async () => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, '橫向溢出');
+const flow = {
+  async mobile() {
+    assert.match(await t('remind'), /先輸入/); await p.screenshot({ path: shot('0_空白') }); await noScroll();
+    await income('250,000'); assert.equal(await t('left'), '¥250,000'); step('收入');
+    await p.setInputFiles('#camFile', R + 'dev/d2_jp_super.jpg'); await p.screenshot({ path: shot('1_辨識中') }); await ready();
+    assert.equal(await p.inputValue('#fAmount'), '3268'); assert.equal(await p.inputValue('#fDate'), '2026-12-06'); assert.equal(await p.inputValue('#fStore'), 'スーパーひまわり'); await p.screenshot({ path: shot('2_確認') });
+    await p.click('#photo button'); await p.screenshot({ path: shot('2b_放大小票') }); await p.click('#photo button'); await p.fill('#fStore', 'ひまわり'); await p.click('#saveExp'); assert.equal(await t('left'), '¥246,732'); assert.match(await p.locator('#toast').innerText(), /還剩 ¥246,732/); step('小票入帳並可修改');
+    await p.setInputFiles('#albumFile', R + 'dev/d5_jp_taxi.jpg'); await ready(); assert.equal(await p.locator('input[value=transport]').isChecked(), true); await p.click('#saveExp'); step('相簿選圖');
+    await add('80000', 'housing', '2026-12-01', '家賃'); await add('6930', 'food', '2026-12-20', '居酒屋'); await add('12800', 'shopping', '2026-12-18'); await add('1978', 'medical', '2026-12-15', 'ココロ薬局');
+    assert.equal(await t('left'), '¥142,724'); assert.match(await t('cats'), /交通\s*¥2,300\s*2\.1%/); await p.waitForTimeout(400); await p.screenshot({ path: shot('3_首頁'), fullPage: true }); await noScroll();
+    await p.reload(); assert.equal(await t('left'), '¥142,724'); step('重新整理後仍在');
+    await p.click('#next'); assert.match(await t('month'), /2027年1月/); assert.equal(await t('left'), '—'); await p.click('#openIncome'); await p.click('#copyInc'); await p.click('#saveInc'); assert.equal(await t('left'), '¥250,000'); await p.click('#prev'); assert.equal(await t('left'), '¥142,724'); step('換月分開');
+    await p.setViewportSize({ width: 320, height: 640 }); await noScroll(); await p.click('#manual'); await p.screenshot({ path: shot('4_320寬手動輸入') });
+  },
+  async desktop() {
+    await income('30000'); await add('27500', 'food'); assert.match(await t('remind'), /快用完了，只剩 8%/);
+    await add('5000', 'fun'); assert.equal(await t('leftLabel'), '超支'); assert.equal(await t('left'), '¥2,500'); await p.waitForTimeout(400); await p.screenshot({ path: shot('1_超支') }); step('超支');
+    await p.locator('.entry', { hasText: '娛樂' }).click(); await p.fill('#fAmount', '1000'); await p.click('#saveExp'); assert.equal(await t('left'), '¥1,500'); step('修改');
+    await p.locator('.entry', { hasText: '娛樂' }).click(); await p.click('#del'); assert.equal(await t('left'), '¥2,500'); await p.click('#toast .link'); assert.equal(await t('left'), '¥1,500'); step('刪除與復原');
+    await p.setInputFiles('#albumFile', R + 'holdout/h5_faded.jpg'); await ready(); assert.match(await t('eAmount'), /不太確定/); await p.screenshot({ path: shot('2_不確定欄位') }); await p.click('#saveExp');
+    await p.setInputFiles('#albumFile', R + 'holdout/h5_faded.jpg'); await ready(); await p.click('#saveExp'); assert.match(await t('eForm'), /已有同一天/); await p.locator('#expense [data-close]').click(); step('重複提醒');
+    await p.setInputFiles('#albumFile', R + 'dev/d4_tw_restaurant.jpg'); await ready(); assert.match(await t('eAmount'), /新台幣/); await p.locator('#expense [data-close]').click(); step('幣別不符提醒');
+    await p.setInputFiles('#albumFile', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('bad') }); await p.waitForFunction(() => /打不開/.test(document.getElementById('ocrStatus').textContent)); await p.locator('#expense [data-close]').click(); step('壞檔');
+    await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(600); await p.screenshot({ path: shot('3_深色') });
+  },
+  async camera() {
+    await income('200000'); await p.click('#shoot'); await p.waitForFunction(() => document.getElementById('video').videoWidth > 0); await p.waitForTimeout(500); await p.screenshot({ path: shot('1_相機') }); await p.click('#snap'); await ready();
+    assert.equal(await p.inputValue('#fAmount'), '842'); assert.equal(await p.evaluate(() => document.getElementById('video').srcObject), null); await p.click('#saveExp'); assert.equal(await t('left'), '¥199,158'); step('網路攝影機拍照入帳，相機已關閉');
+    const side = await p.evaluate(async () => { const i = await createImageBitmap(await (await fetch('tests/receipts/dev/d1_jp_konbini.jpg')).blob()); const c = document.createElement('canvas'); c.width = i.height; c.height = i.width; const x = c.getContext('2d'); x.translate(0, c.height); x.rotate(-Math.PI / 2); x.drawImage(i, 0, 0); return c.toDataURL('image/jpeg', .9).split(',')[1]; });
+    await p.setInputFiles('#albumFile', { name: 's.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(side, 'base64') }); await ready(); assert.equal(await p.inputValue('#fAmount'), '842'); step('橫拍自動轉正'); await p.locator('#expense [data-close]').click();
+    await p.waitForTimeout(500); await ctx.setOffline(true); await p.reload(); assert.equal(await t('left'), '¥199,158'); await p.setInputFiles('#albumFile', { name: 'd.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(R + 'holdout/h1_jp_drug.jpg') }); await ready(); assert.equal(await p.inputValue('#fAmount'), '1978'); step('離線可用含辨識');
+  },
+  async data() {
+    await add('500', 'food', '2026-11-30'); assert.match(await t('month'), /11月/); assert.match(await t('remind'), /還沒輸入收入。這個月已花 ¥500/); step('零收入有支出、舊月份');
+    await p.click('#now'); assert.match(await t('entries'), /還沒有支出/); await p.click('#manual'); await p.click('#saveExp'); assert.match(await t('eForm'), /大於 0/); await p.fill('#fAmount', '-5'); await p.click('#saveExp'); assert.match(await t('eForm'), /大於 0/); await p.fill('#fAmount', '5'); await p.click('#saveExp'); assert.match(await t('eForm'), /分類/); await p.locator('#expense [data-close]').click(); step('輸入檢查');
+    await add('300', 'fun', '', '<img src=x onerror=alert(1)>'); assert.match(await t('entries'), /<img/); step('店名不會被當成 HTML');
+    await p.click('#openSettings'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#export')]); await d.saveAs('tests/out/backup.json'); await p.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from('{"v":9}') }); await p.waitForFunction(() => document.getElementById('eImport').textContent); await p.locator('#settings [data-close]').click();
+    await p.locator('.entry').click(); await p.click('#del'); await p.click('#openSettings'); await p.setInputFiles('#importFile', 'tests/out/backup.json'); await p.click('#importYes'); assert.match(await t('entries'), /<img/); step('匯出、壞檔拒絕、匯入');
+    await p.click('#openSettings'); await p.selectOption('#cur', 'USD'); await p.locator('#settings [data-close]').click(); await income('10.10'); assert.equal(await t('left'), '−US$289.90'.replace('−', '')); await p.click('#openSettings'); await p.selectOption('#cur', 'JPY'); assert.match(await t('eCur'), /不能改/); assert.equal(await p.inputValue('#cur'), 'USD'); step('幣別');
+    await p.locator('#settings [data-close]').click(); await p.evaluate(() => localStorage.setItem('kakeibo.v1', '{壞')); await p.reload(); assert.match(await p.locator('#toast').innerText(), /讀不出來/); assert.equal(await p.evaluate(() => localStorage.getItem('kakeibo.v1.broken')), '{壞'); step('損壞資料另存');
+    await p.clock.setFixedTime(new Date('2027-01-01T00:10:00')); await p.reload(); assert.match(await t('month'), /2027年1月/); step('跨年換月');
+  } };
+try { await flow[which](); } catch (e) { console.log('FAIL', which, e.message.slice(0, 600)); await p.screenshot({ path: `tests/out/fail_${which}.png` }); process.exitCode = 1; }
+console.log(which, 'console 錯誤', errors, '外部連線', ext); await b.close();

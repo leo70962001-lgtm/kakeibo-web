@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>餘款帳本</title>
+<meta name="description" content="輸入收入、拍小票記支出，隨時知道這個月還剩多少">
+<meta name="theme-color" content="#f3f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161a18" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-48.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="month">
+    <button id="prev" class="icon" aria-label="上個月">‹</button>
+    <h1 id="month" aria-live="polite"></h1>
+    <button id="next" class="icon" aria-label="下個月">›</button>
+    <button id="now" class="link" hidden>回到本月</button>
+  </div>
+  <button id="openSettings" class="link">設定</button>
+</header>
+<main>
+  <section class="slip" id="slip" aria-labelledby="leftLabel">
+    <p id="leftLabel">還剩</p>
+    <p id="left" class="big"></p>
+    <div class="meter" id="meter" role="img"><i></i></div>
+    <p id="remind" class="remind" role="status"></p>
+    <dl>
+      <div><dt>收入</dt><dd id="income"></dd><button id="openIncome" class="link"></button></div>
+      <div><dt>支出</dt><dd id="spent"></dd></div>
+      <div id="projRow"><dt>月底推估支出</dt><dd id="proj"></dd></div>
+    </dl>
+  </section>
+  <section class="share" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">花在哪裡</h2>
+    <div id="stack" class="stack" aria-hidden="true"></div>
+    <ul id="cats"></ul>
+  </section>
+  <section class="list" aria-labelledby="listTitle">
+    <h2 id="listTitle">支出紀錄</h2>
+    <button id="clearFilter" class="chip" hidden></button>
+    <div id="entries"></div>
+  </section>
+</main>
+<nav aria-label="新增支出">
+  <button id="shoot" class="primary">拍小票</button>
+  <button id="pick">選照片</button>
+  <button id="manual">手動輸入</button>
+</nav>
+<input type="file" id="camFile" accept="image/*" capture="environment" hidden aria-label="相機照片">
+<input type="file" id="albumFile" accept="image/*" hidden aria-label="小票照片">
+
+<dialog id="expense" aria-labelledby="expTitle">
+  <form method="dialog" novalidate>
+    <h2 id="expTitle"></h2>
+    <div id="shot" class="shot" hidden>
+      <div id="photo"></div>
+      <div><p id="ocrStatus" role="status"></p><button type="button" id="rotate" class="link">旋轉後重讀</button>
+      <details id="rawBox"><summary>讀到的文字</summary><pre id="raw"></pre></details></div>
+    </div>
+    <label>金額<input id="fAmount" inputmode="decimal" autocomplete="off" required aria-describedby="eAmount"></label>
+    <div id="options" class="options" hidden></div>
+    <p class="hint" id="eAmount"></p>
+    <label>店名<input id="fStore" maxlength="60" autocomplete="off" list="stores" aria-describedby="eStore"></label><datalist id="stores"></datalist>
+    <p class="hint" id="eStore"></p>
+    <label>日期<input id="fDate" type="date" required aria-describedby="eDate"></label>
+    <p class="hint" id="eDate"></p>
+    <fieldset><legend>分類</legend><div id="fCats" class="cats"></div><p class="hint" id="eCat"></p></fieldset>
+    <label>備註<input id="fNote" maxlength="200" autocomplete="off"></label>
+    <p class="hint warn" id="eForm" role="alert"></p>
+    <footer><button type="button" id="del" class="link danger" hidden>刪除</button><span></span><button type="button" data-close>取消</button><button id="saveExp" class="primary" value="ok">入帳</button></footer>
+  </form>
+</dialog>
+
+<dialog id="incomeDlg" aria-labelledby="incTitle">
+  <form method="dialog" novalidate>
+    <h2 id="incTitle"></h2>
+    <div id="incRows"></div>
+    <p><button type="button" id="addInc" class="link">再加一筆收入</button> <button type="button" id="copyInc" class="link" hidden></button></p>
+    <p class="hint warn" id="eInc" role="alert"></p>
+    <footer><span></span><button type="button" data-close>取消</button><button class="primary" id="saveInc">儲存收入</button></footer>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="setTitle">
+  <form method="dialog">
+    <h2 id="setTitle">設定</h2>
+    <label>幣別<select id="cur"></select></label><p class="hint" id="eCur"></p>
+    <label>剩餘低於多少時提醒<select id="warnPct"></select></label>
+    <h3>備份</h3>
+    <p class="hint">帳目和收入只存在這台裝置的瀏覽器。清除瀏覽資料會一併刪除，換手機前請先匯出。小票照片只用來辨識，不會保存或上傳。</p>
+    <p><button type="button" id="export">匯出備份</button> <button type="button" id="import">匯入備份</button></p>
+    <input type="file" id="importFile" accept="application/json,.json" hidden aria-label="備份檔">
+    <div id="importAsk" hidden><p id="importInfo"></p><button type="button" id="importYes" class="primary">取代目前資料</button> <button type="button" id="importNo">不要匯入</button></div>
+    <p class="hint warn" id="eImport" role="alert"></p>
+    <footer><span></span><button data-close type="button">關閉</button></footer>
+  </form>
+</dialog>
+
+<dialog id="camera" aria-labelledby="camTitle">
+  <h2 id="camTitle">把整張小票放進畫面</h2>
+  <video id="video" playsinline muted></video>
+  <footer><span></span><button type="button" data-close>取消</button><button type="button" id="snap" class="primary">拍照</button></footer>
+</dialog>
+<div id="toast" role="status" aria-live="polite" hidden><span></span><button class="link" hidden>復原</button></div>
+</body>
+</html>
